@@ -1,136 +1,142 @@
-# Customer Churn Prediction: Data Understanding and Preprocessing Pipeline
+# Customer Churn Prediction: End-to-End Machine Learning Project
 
-End-to-end analysis and preprocessing of telecommunications customer churn data, covering business problem framing, data quality investigation, exploratory analysis, feature engineering, and the production of a machine-learning-ready dataset.
+A complete churn prediction project for a telecommunications provider, from business problem framing through data preparation and feature engineering to model selection, threshold tuning, and a deployment recommendation.
 
-Weeks 1 and 2 of the [AnalystLab Africa](https://www.linkedin.com/company/analystlab-africa/) Machine Learning Internship Programme.
-
----
-
-## Overview
-
-A telecoms provider loses revenue to customers who cancel their subscriptions, and by the time a cancellation is processed it is too late to intervene. This project establishes whether churn can be predicted early enough to act on, what the data can and cannot support, and builds the preprocessing pipeline that model development will run on.
-
-No model is trained yet, by design. The output is a rigorous understanding of the problem, a documented set of preprocessing decisions, and a clean dataset. Getting this stage wrong makes everything downstream a well-optimised mistake.
-
-**Dataset:** [Telco Customer Churn](https://www.kaggle.com/datasets/blastchar/telco-customer-churn) (IBM Sample Data Sets), 7,043 customers and 21 features.
-
-**Final output:** 7,032 rows, 28 features, no nulls, all numeric, stratified train and test splits with and without scaling.
+Weeks 1 to 3 of the [AnalystLab Africa](https://www.linkedin.com/company/analystlab-africa/) Machine Learning Internship Programme.
 
 ---
 
-## Key Findings
+## Results
 
-### An engineered feature outperformed every raw one
+Seven classification algorithms compared on 7,032 telecom customers.
 
-Exploratory analysis showed that contract type and internet service **interact** rather than acting independently. Encoding that interaction as a single flag produced the strongest predictor in the dataset:
+**Recommended model: Gradient Boosting.** At a realistic operating point it identifies **77% of customers who will churn**, reducing expected losses on a 1,407-customer test set from **$448,800 to $113,466**, a **74.7% reduction**.
 
-| Segment | Customers | Churn rate |
-|---|---|---|
-| Month-to-month + fiber optic + electronic check | 1,307 | **60.4%** |
-| Rest of customer base | 5,725 | 18.9% |
+| Model | Accuracy | Recall | F1 | F2 | ROC-AUC | PR-AUC | CV F2 |
+|---|---|---|---|---|---|---|---|
+| **Gradient Boosting** | 0.7328 | **0.7995** | 0.6140 | **0.7133** | **0.8411** | **0.6535** | **0.7232** |
+| Logistic Regression | 0.7313 | 0.7968 | 0.6119 | 0.7109 | 0.8341 | 0.6275 | 0.7222 |
+| SVM (RBF) | **0.7811** | 0.6578 | 0.6150 | 0.6400 | 0.8180 | 0.5949 | 0.7134 |
+| Decision Tree | 0.7278 | **0.7995** | 0.6096 | 0.7109 | 0.8244 | 0.6119 | 0.7089 |
+| Random Forest | 0.7541 | 0.7727 | **0.6255** | 0.7063 | 0.8382 | 0.6441 | 0.7078 |
+| Naive Bayes | 0.7534 | 0.6952 | 0.5998 | 0.6536 | 0.8214 | 0.5886 | 0.6681 |
+| KNN (k=25) | 0.7797 | 0.5374 | 0.5646 | 0.5480 | 0.8228 | 0.6008 | 0.5486 |
+| *Baseline (predict nobody churns)* | *0.7342* | *0.0000* | *0.0000* | *0.0000* | *0.5000* | *0.2658* | *0.0000* |
 
-Correlation with churn of **0.365**, exceeding `tenure` at -0.354. The segment is 18.6% of the base, so this is a retention target the business can act on immediately, with or without a deployed model.
+Model selection used cross-validated F2 on training folds only. The test set was evaluated once.
 
-### Contract type is the strongest raw predictor
+---
 
-| Contract | Customers | Churn rate |
-|---|---|---|
-| Month-to-month | 3,875 | **42.7%** |
-| One year | 1,472 | 11.3% |
-| Two year | 1,685 | **2.9%** |
+## The Central Finding
 
-A fifteen-fold spread. The highest-risk group is also the largest, at 55% of customers.
+**The two models with the highest accuracy were the two worst at finding churners.**
 
-### The interaction, in full
+Sorted by accuracy:
 
-| Contract | DSL | Fiber optic | No internet |
+| Rank | Model | Accuracy | Churners found (of 374) |
 |---|---|---|---|
-| Month-to-month | 32.2% | **54.6%** | 18.9% |
-| One year | 9.3% | 19.3% | 2.5% |
-| Two year | 1.9% | 7.2% | **0.8%** |
+| 1 | SVM | **78.1%** | 246 |
+| 2 | KNN | 78.0% | **201** |
+| 3 | Random Forest | 75.4% | 289 |
+| 4 | Naive Bayes | 75.3% | 260 |
+| 5 | **Predict nobody churns** | **73.4%** | **0** |
+| 6 | **Gradient Boosting** | 73.3% | **299** |
+| 7 | Logistic Regression | 73.1% | 298 |
+| 8 | Decision Tree | 72.8% | 299 |
 
-Fiber optic raises churn by 22 percentage points on month-to-month contracts but only 5 points on two year contracts. The effect is conditional, not constant, which is a direct argument for tree-based models over plain logistic regression.
+Three genuinely useful models score *below* a model that identifies nothing at all.
 
-### Churn risk decays sharply with tenure
+The mechanism is that accuracy counts true negatives, and on this dataset 73.4% of customers were always going to stay. A cautious model that flags few customers scores well precisely because it does little. Recall and precision both exclude true negatives, which is why they rank the models differently and more usefully.
 
-53.3% in a customer's first six months, falling monotonically to 6.6% beyond five years. 1,470 customers sit in that first six-month window, making new-customer onboarding the largest single pocket of risk.
+**The cost of choosing on accuracy.** SVM misses 128 churners. Gradient Boosting misses 75. At roughly $1,200 in lost lifetime value per departed customer, that is **$63,600 on a test sample of 1,407**.
 
-### Eleven missing values that standard checks do not detect
-
-`df.isnull().sum()` reported zero missing values across all 21 columns. That result is wrong. Eleven rows hold a single space character in `TotalCharges`, which passes a null check while carrying no information. The clue was the column's dtype, not its null count.
-
-All eleven belong to customers with `tenure == 0`. Median imputation, the reflexive fix, would have assigned roughly $1,397 of billing history to customers who had been billed nothing.
-
-They were dropped for a reason concerning the label rather than the feature: all eleven carry `Churn = No`, and that value is structurally determined rather than observed. A customer who has not reached their first bill cannot have churned yet. Retaining them would teach a model that `tenure == 0` implies retention, which is an artifact of the snapshot date.
-
----
-
-## Why Accuracy Is the Wrong Metric
-
-The cleaned dataset is imbalanced at 73.4% retained against 26.6% churned.
-
-A model that predicts "will not churn" for every customer, identifies zero churners and delivers no business value would score **73.4% accuracy**.
+### The metric strategy used instead
 
 | Metric | Role | Rationale |
 |---|---|---|
-| **Recall** | Primary | Missing a churner costs roughly 10x more than a wasted retention offer |
+| **Recall** | Primary | Missing a churner costs ~10x a wasted retention offer |
 | **Precision** | Constraint | Prevents the degenerate flag-everyone solution |
-| **F2 score** | Balanced | F1 weights precision and recall equally, contradicting a 10:1 cost ratio |
-| **PR-AUC** | Model selection | ROC-AUC can score well by identifying the retained majority, the same weakness accuracy has |
-| Accuracy | Excluded | Achievable by a model that does nothing |
+| **F2** | Balanced | F1 weights precision and recall equally, contradicting a 10:1 cost ratio |
+| **PR-AUC** | Model selection | ROC-AUC can score well on the retained majority, the same weakness accuracy has |
+| Accuracy | Reported, not used | Achievable by a model that does nothing |
+
+The difference is not cosmetic. **ROC-AUC spans 0.0231 across these models. PR-AUC spans 0.0649**, nearly three times wider, because it ignores the true negatives that compress the ROC ranking.
 
 ---
 
-## Preprocessing Pipeline
+## Operating Points
 
-Ten steps, of which **three correctly did nothing**.
+The model outputs a probability. The business chooses how many customers to act on.
 
-| Step | Action | Rationale |
+| Contacted | Churners found | Recall | Precision | Expected cost |
+|---|---|---|---|---|
+| None | 0 | 0% | — | **$448,800** |
+| 140 (10%) | 104 | 27.8% | 74.3% | $325,512 |
+| 281 (20%) | 181 | 48.4% | 64.4% | $235,800 |
+| 422 (30%) | 250 | 66.8% | 59.2% | $156,024 |
+| **562 (40%)** | **289** | **77.3%** | **51.4%** | **$113,466** |
+| 703 (50%) | 321 | 85.8% | 45.7% | $79,644 |
+
+Minimising cost alone drives the threshold to 0.085, flagging **1,080 of 1,407 customers**. That is arithmetically correct and operationally impossible, which is exactly why retention capacity is a binding business constraint rather than a formality.
+
+---
+
+## What Drives Churn
+
+Permutation importance, measured as the drop in PR-AUC when each feature is shuffled:
+
+| Feature | Importance | Business meaning |
 |---|---|---|
-| Missing values | 11 rows dropped | Found via dtype inspection, not `.isnull()`. Target label structurally determined |
-| Duplicates | **None removed** | Zero true duplicates. The 22 profile matches are different customers sharing a profile |
-| Data types | `TotalCharges` string to float | Coercion exposed the disguised blanks |
-| Inconsistent values | 7 columns collapsed to binary | `'No internet service'` fully determined by `InternetService` |
-| Outliers | **None treated** | Zero detected by IQR or z-score. Features are structurally bounded |
-| Feature engineering | 7 built, 5 retained | `HighRiskSegment` became the strongest predictor at 0.365 |
-| Encoding | Binary, ordinal, one-hot by column semantics | Ordinal only where a genuine ordering exists |
-| Scaling | StandardScaler on 3 features, fitted on train only | Split before scaling; test statistics confirm no leakage |
-| Feature selection | **All 28 retained** | No removal criterion met; deferred to model-based selection |
-| Export | 5 CSV files | Unscaled primary plus correctly built scaled splits |
+| **Contract** | 0.1182 | Month-to-month 42.7% churn vs two-year 2.9% |
+| **tenure** | 0.0885 | 53.3% in the first six months, 6.6% beyond five years |
+| **Fiber optic** | 0.0418 | 41.9% vs 19.0% for DSL, at $91.50 vs $58.09/month |
+| TotalCharges | 0.0377 | |
+| HasProtection | 0.0132 | Tech support: 31.2% churn without, 15.2% with |
 
-### On the steps that did nothing
+### The highest-risk segment
 
-**No outliers exist in this dataset.** Zero by IQR fence, zero by |z| > 3, across all three numeric features. This is structural: `tenure` is capped at 72 months by how long the company has existed, and `MonthlyCharges` at 118.75 by the price of every service bundled. The IQR lower fence for `tenure` computes to -60 months, which no customer could occupy.
+**Month-to-month + fiber optic + electronic check**
 
-Forcing removals by tightening the fence would delete legitimate long-tenure, high-value customers, which are exactly the records the business most wants to understand.
-
-**No features were dropped by filter.** Variance threshold removes nothing: the lowest variance is `PhoneService` at 0.0875, a 90/10 split rather than a constant column. Selection is better performed with model performance as the arbiter, once a model exists to measure against.
-
-### Two engineered features were rejected
-
-`AvgMonthlySpend` correlates 0.9962 with `MonthlyCharges`, making it a near-duplicate column.
-
-`ChargeRatio` was designed to detect whether a customer's bill had recently risen, and returned a correlation of 0.012 with churn. It failed because `TotalCharges` is 0.9996 correlated with `tenure` × `MonthlyCharges`, so the ratio reduces to approximately 1 for nearly every customer. The dataset holds a single snapshot and no billing history, so the information the feature was meant to capture does not exist in the data.
-
-Recording the rejection documents a real limitation of the dataset rather than a failure of technique.
-
-### A near-zero correlation does not mean a useless feature
-
-`NumServices` correlates -0.070 with churn. The relationship is non-monotonic: churn rises from 20.8% at zero services to 37.7% at two, then falls to 5.3% at seven. Pearson correlation averages the rising and falling halves against each other.
-
-The feature was retained. A correlation-only filter would have discarded it.
-
-### Feature importance methods disagree, and the disagreement is informative
-
-| Rank | Random Forest | Mutual information |
+| Group | Customers | Churn rate |
 |---|---|---|
-| 1 | MonthlyCharges | **Contract** |
-| 2 | TotalCharges | tenure |
-| 3 | tenure | TenureGroup |
+| This segment | **1,307** | **60.4%** |
+| Everyone else | 5,725 | 18.9% |
 
-Mean decrease in impurity favours high-cardinality features: `MonthlyCharges` has over 1,500 distinct values and therefore many split points to accumulate small impurity reductions, while `Contract` has three. Mutual information does not share this bias, and its ranking matches the exploratory finding that contract type produces the widest churn separation of any single feature.
+18.6% of the customer base, and more than half of it leaves. Actionable immediately with a database query, no model deployment required.
 
-Using either method alone would give a distorted picture.
+---
+
+## A Finding That Revised an Earlier Claim
+
+Week 2 reported the engineered `HighRiskSegment` feature as the strongest predictor in the dataset, at 0.365 correlation with churn, exceeding every raw feature.
+
+Week 3 permutation importance ranks it **27th of 28**.
+
+**Both measurements are correct.** The correlation described the feature *in isolation*. Permutation importance measures its contribution *inside a model that already contains other features*. Because `HighRiskSegment` is a deterministic function of `Contract`, `InternetService` and `PaymentMethod`, all still present, the model reconstructs the same information when the flag is shuffled.
+
+The corrected claim:
+
+- The **segment** is real and business-critical. 60.4% vs 18.9% still holds and is directly actionable.
+- The **feature** earns its place for logistic regression, which cannot construct interactions on its own.
+- The **feature** adds little for tree ensembles, which find the same interaction unaided.
+
+MDI ranks it 7th while permutation ranks it 27th, and that gap is itself the diagnostic: MDI counts how often a feature was *used*, permutation measures whether the model would *suffer* without it. A redundant feature can be used often and needed never.
+
+This is published rather than quietly dropped because a correction supported by evidence is more credible than consistency maintained by silence.
+
+---
+
+## Data Quality: Three Steps That Correctly Did Nothing
+
+**Eleven missing values that standard checks cannot detect.** `df.isnull().sum()` reported zero across all 21 columns and was wrong. Eleven rows held a single space character in `TotalCharges`, which passes a null check while carrying no information. The clue was the column's dtype, not its null count.
+
+All eleven belonged to customers with `tenure == 0`. Median imputation would have assigned ~$1,397 of billing history to customers who had been billed nothing. They were dropped for a reason concerning the **label**: all eleven carry `Churn = No`, structurally determined rather than observed, since a customer who has not reached their first bill cannot have churned yet.
+
+**No outliers removed.** Zero detected by IQR fence or |z| > 3 across all three numeric features. This is structural: `tenure` caps at 72 months because that is how long the company has existed, `MonthlyCharges` at $118.75 because that is every service bundled. The IQR lower fence for `tenure` computes to -60 months, which no customer can occupy.
+
+**No duplicates removed.** Zero true duplicates. The 22 rows identical once `customerID` is dropped are different customers legitimately sharing a profile.
+
+**No features dropped by filter.** Variance threshold caught nothing; the lowest variance is `PhoneService` at 0.0875, a 90/10 split rather than a constant column.
 
 ---
 
@@ -143,40 +149,52 @@ Using either method alone would give a distorted picture.
 ├── data/
 │   ├── WA_Fn-UseC_-Telco-Customer-Churn.csv     # raw source
 │   └── processed/
-│       ├── telco_churn_processed.csv            # primary deliverable, encoded, unscaled
-│       ├── telco_churn_train.csv                # 5,625 rows, unscaled
-│       ├── telco_churn_test.csv                 # 1,407 rows, unscaled
-│       ├── telco_churn_train_scaled.csv         # StandardScaler fitted on train
-│       └── telco_churn_test_scaled.csv          # transformed with train statistics
+│       ├── telco_churn_processed.csv            # primary, encoded, unscaled
+│       ├── telco_churn_train.csv                # 5,625 rows
+│       ├── telco_churn_test.csv                 # 1,407 rows
+│       ├── telco_churn_train_scaled.csv         # scaler fitted on train only
+│       └── telco_churn_test_scaled.csv
 ├── notebooks/
 │   └── customer-churn-prediction-data-inspection.ipynb
 └── reports/
     ├── Business_Understanding_Report.pdf
     ├── Dataset_Inspection_Report.pdf
     ├── Machine_Learning_Proposal.pdf
-    └── Data_Preprocessing_Report.pdf
+    ├── Data_Preprocessing_Report.pdf
+    ├── Business_Report.pdf
+    ├── Model_Evaluation_Report.pdf
+    ├── Feature_Importance_Report.pdf
+    └── Data_Dictionary.pdf
 ```
-
-### Why five processed files
-
-Saving a single scaled dataset would require fitting the scaler on all 7,032 rows before splitting, which leaks test-set statistics into training and produces an optimistic performance estimate.
-
-The primary deliverable is therefore unscaled and encoded, so it can be split and scaled downstream without inheriting that problem. The scaled splits are provided alongside, built with the scaler fitted on training data only.
-
-Verification: after transformation the training set shows mean 0.000 and standard deviation 1.000, while the test set shows approximately -0.03 and 0.98. That deviation is the evidence no leakage occurred. Exact zeros on both would indicate the scaler had seen the test set during fitting.
 
 ### Reports
 
-| Document | Contents |
-|---|---|
-| **Business Understanding Report** | Business context, churn economics, cost asymmetry between error types, success criteria |
-| **Dataset Inspection Report** | Data quality findings, diagnosis and cleaning decisions with alternatives considered |
-| **Machine Learning Proposal** | Problem formulation, metric strategy, algorithm recommendations, preprocessing plan |
-| **Data Preprocessing Report** | Outlier analysis, feature engineering evaluation, encoding and scaling decisions, feature selection |
+| Document | Audience | Contents |
+|---|---|---|
+| **Business Report** | Non-technical | Results, drivers, recommendations, and why accuracy is the wrong measure, argued in dollars |
+| **Model Evaluation Report** | Technical | Full metric tables, class-weight ablation, threshold analysis, threats to validity |
+| **Feature Importance Report** | Technical | MDI vs permutation, business interpretation, the Week 2 revision in full |
+| **Data Dictionary** | Reference | Every column, its encoding, and why it exists |
+| Business Understanding Report | Mixed | Churn economics and the cost asymmetry between error types |
+| Dataset Inspection Report | Technical | Data quality findings and cleaning decisions with alternatives considered |
+| Machine Learning Proposal | Technical | Problem formulation, metric strategy, algorithm plan |
+| Data Preprocessing Report | Technical | Outlier analysis, feature engineering evaluation, encoding, selection |
 
 ### Notebook
 
-Covers dataset inspection, problem framing, exploratory analysis, and the full preprocessing pipeline in a single reproducible document. Runs end to end from a clean kernel, with 13 figures.
+Covers all three weeks in one reproducible document: inspection, framing, exploratory analysis, preprocessing, modelling and evaluation. Runs end to end from a clean kernel, with 23 figures.
+
+---
+
+## Methodology Notes
+
+**Model selection never touched the test set.** All decisions used 5-fold stratified cross-validation on training data. An early version selected on test PR-AUC and was corrected, since choosing a model on its test score makes that score an optimistic fiction rather than an honest estimate.
+
+**Split before scaling.** `StandardScaler` was fitted on training data only. The verification is that the test set comes out at mean -0.03 and standard deviation 0.98 rather than exactly 0 and 1. Exact values on both would indicate the scaler had seen the test set.
+
+**No resampling.** At 2.76:1 the imbalance is moderate. An ablation showed `class_weight='balanced'` lifts recall from 0.5401 to 0.7968 while leaving PR-AUC essentially unchanged at 0.6289 vs 0.6275, meaning it moves the operating point rather than improving the ranking. Since threshold tuning does the same job transparently, SMOTE would add the risk of learning from synthetic customers without solving a remaining problem.
+
+**A bug worth documenting.** `GradientBoostingClassifier` is the only estimator here without a `class_weight` parameter. A `sample_weight` passed at fit time is silently discarded by `clone()`, so cross-validation re-fits it unweighted. This made the model appear far worse than it was, an API difference masquerading as an algorithmic one. Fixed with a subclass applying the weighting inside `fit()`.
 
 ---
 
@@ -193,25 +211,17 @@ pip install -r requirements.txt
 jupyter notebook notebooks/customer-churn-prediction-data-inspection.ipynb
 ```
 
-The notebook resolves the dataset path automatically, checking a Kaggle input directory before falling back to the local `data/` folder, so it runs unmodified in either environment.
+The notebook resolves the dataset path automatically, checking a Kaggle input directory before falling back to the local `data/` folder.
 
 ---
 
-## Final Dataset
+## Dataset
 
-| Property | Value |
-|---|---|
-| Rows | 7,032 |
-| Features | 28 |
-| Null values | 0 |
-| Column types | All numeric |
-| Target encoding | `Churn`: Yes = 1, No = 0 |
-| Churn rate | 26.58%, identical in train and test |
-| Split | 80/20 stratified, `random_state=42` |
+[Telco Customer Churn](https://www.kaggle.com/datasets/blastchar/telco-customer-churn), IBM Sample Data Sets. 7,043 customers, 21 features. After cleaning: **7,032 rows, 28 features, 26.58% churn**.
 
 Engineered features: `HighRiskSegment`, `NumServices`, `TenureGroup`, `AutoPay`, `HasProtection`.
 
-Excluded: `customerID` (unique per row), `gender` (27.0% vs 26.2%, indistinguishable from noise, and a demographic attribute with no predictive value should not determine who receives a retention offer).
+Excluded: `customerID` (unique per row), `gender` (27.0% vs 26.2% churn, indistinguishable from noise, and a demographic attribute with no predictive value should not determine who receives a retention offer).
 
 ---
 
@@ -221,11 +231,23 @@ Python 3, pandas, NumPy, scikit-learn, SciPy, Matplotlib, seaborn, Jupyter.
 
 ---
 
+## Limitations
+
+**No temporal dimension.** The dataset is a snapshot with no history of how charges or behaviour changed. The learning curve shows a training/validation gap of 0.0488 and a flat validation curve, indicating that more *customer records* would not improve the model. Different *kinds* of data would.
+
+**Missing explanatory variables.** No support tickets, complaints, network quality or competitor pricing. The fiber optic finding is a direct casualty: the analysis shows fiber customers churning at 41.9% but cannot determine whether the cause is price or service quality.
+
+**Single train/test split.** All test figures come from one 80/20 split. Repeated splits would give a more robust estimate.
+
+**Untuned hyperparameters.** Models were configured with sensible defaults rather than grid-searched. The ranking could shift under tuning, particularly for SVM and Random Forest.
+
+**The top two models are statistically indistinguishable.** Gradient Boosting leads Logistic Regression by 0.0010 F2, against a fold-to-fold standard deviation of 0.0118. Declaring a decisive winner would overstate the evidence, which is why logistic regression is recommended in parallel for its interpretability.
+
+---
+
 ## Next Phase
 
-Model development: logistic regression baseline, Random Forest and gradient boosting, hyperparameter tuning via 5-fold stratified cross-validation, decision threshold optimisation against the precision-recall curve matched to retention team capacity, and feature importance analysis.
-
-Evaluated on recall, F2 and PR-AUC. Accuracy reported for completeness but not used for any decision.
+Hyperparameter tuning, probability calibration, and a controlled retention campaign with a holdout group, which is the only way to establish whether the intervention works as distinct from whether the prediction was accurate.
 
 ---
 
